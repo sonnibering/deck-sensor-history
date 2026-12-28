@@ -1,0 +1,15 @@
+*
+!/.gitignore
+!/.gitattributes
+!/*.cs
+!/*.ps1
+!/Main.xaml
+!/LICENSE
+!/README.md
+!/preview.png
+!/setup/
+!/setup/*.ps1
+!/setup/*.cs
+!/deck/
+!/deck/*.cs
+!/deck/Build.ps1

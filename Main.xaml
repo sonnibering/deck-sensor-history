@@ -1,0 +1,75 @@
+﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Deck Sensor History" Width="1020" Height="820" MinWidth="900" MinHeight="580" WindowStartupLocation="CenterScreen" Foreground="#F1F7FF" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" UseLayoutRounding="True">
+<Window.Background>
+ <LinearGradientBrush StartPoint="0,0" EndPoint=".94,1">
+  <GradientStop Color="#1E5B60" Offset="0"/><GradientStop Color="#112938" Offset=".30"/><GradientStop Color="#0B1423" Offset=".62"/><GradientStop Color="#353159" Offset="1"/>
+ </LinearGradientBrush></Window.Background>
+<Window.Resources>
+ <LinearGradientBrush x:Key="glass" StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#8745637A"/><GradientStop Color="#8A1D2E41" Offset=".46"/><GradientStop Color="#9815253B" Offset="1"/></LinearGradientBrush>
+ <LinearGradientBrush x:Key="edge" StartPoint="0,0" EndPoint=".18,1"><GradientStop Color="#86C6EBFF"/><GradientStop Color="#38C8E6FA" Offset=".38"/><GradientStop Color="#38B2D3FD" Offset="1"/></LinearGradientBrush>
+ <Style TargetType="ComboBox">
+  <Setter Property="Foreground" Value="#F1F7FF"/><Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="ComboBox"><Grid>
+     <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+      <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border CornerRadius="7" Background="#16293D" BorderBrush="#637E96" BorderThickness="1">
+       <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,13,0" Data="M0,0 L5,5 10,0" Stroke="#D5EBFF" StrokeThickness="1.5"/>
+      </Border></ControlTemplate></ToggleButton.Template>
+     </ToggleButton>
+     <ContentPresenter VerticalAlignment="Center" Margin="12,0,27,0" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}"/>
+     <Popup Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True">
+      <Border Background="#102130" BorderThickness="1" BorderBrush="#527590" CornerRadius="7" Padding="4" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"><ItemsPresenter/></Border>
+     </Popup>
+    </Grid></ControlTemplate>
+  </Setter.Value></Setter>
+ </Style>
+ <Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="#CDE3F8"/><Setter Property="Template"><Setter.Value>
+  <ControlTemplate TargetType="ComboBoxItem"><Border x:Name="opt" CornerRadius="4" Padding="10,6" Background="Transparent"><ContentPresenter/></Border><ControlTemplate.Triggers>
+   <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="opt" Property="Background" Value="#275064"/></Trigger>
+  </ControlTemplate.Triggers></ControlTemplate>
+ </Setter.Value></Setter></Style>
+ <Style TargetType="Button">
+  <Setter Property="Background" Value="#9532465D"/><Setter Property="Foreground" Value="#EDF2F9"/><Setter Property="BorderBrush" Value="#566C84"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="13,8"/><Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="box" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7"><ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/></Border><ControlTemplate.Triggers>
+  <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#73E3CC"/></Trigger>
+  <Trigger Property="IsPressed" Value="True"><Setter TargetName="box" Property="Opacity" Value=".6"/></Trigger>
+  <Trigger Property="IsEnabled" Value="False"><Setter TargetName="box" Property="Opacity" Value=".48"/></Trigger>
+  </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType="Border" x:Key="panel"><Setter Property="Background" Value="{StaticResource glass}"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="18,14"/><Setter Property="BorderBrush" Value="{StaticResource edge}"/><Setter Property="BorderThickness" Value="1"/></Style>
+ <Style TargetType="TextBlock" x:Key="muted"><Setter Property="Foreground" Value="#BFD1E4"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="LineHeight" Value="21"/></Style>
+ <Style TargetType="TextBlock" x:Key="title"><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,8"/></Style>
+ <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#EDF2F9"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Margin" Value="0,6,18,6"/></Style>
+ <Style TargetType="TextBox"><Setter Property="Padding" Value="6"/><Setter Property="Background" Value="#0C1016"/><Setter Property="Foreground" Value="#D8EFF7"/><Setter Property="BorderBrush" Value="#37485C"/><Setter Property="CaretBrush" Value="White"/></Style>
+</Window.Resources>
+<DockPanel Margin="24,18,24,14">
+ <DockPanel DockPanel.Dock="Top" Margin="4,0,4,16">
+  <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+   <Button Name="Sources" Content="Sensor sources"/>
+   <Button Name="OpenFolder" Content="Open logs" Margin="8,0"/>
+   <Button Name="TrayButton" Content="To tray" Background="#65DEC8" Foreground="#092735"/>
+  </StackPanel>
+  <StackPanel Orientation="Horizontal"><Image Name="Logo" Width="44" Height="44"/><StackPanel Margin="14,0,0,0">
+   <TextBlock Text="Deck Sensor History" FontSize="26" FontWeight="SemiBold"/>
+   <TextBlock Text="Local sensor history" Foreground="#B6D1DA" FontSize="13"/>
+  </StackPanel></StackPanel>
+ </DockPanel>
+ <DockPanel DockPanel.Dock="Bottom" Margin="4,12,4,0">
+  <TextBlock DockPanel.Dock="Right" Foreground="#C5D8E9" Text="3 s samples   /   12 s disk flush   /   28 days local"/>
+  <TextBlock Name="Pulse" Foreground="#86E9D1"/>
+ </DockPanel>
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+ <StackPanel>
+  <DockPanel Margin="4,0,4,6"><TextBlock Name="SourceInfo" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="#C5D8E9"/>
+   <TextBlock Text="Live sensors" FontSize="19" FontWeight="SemiBold"/></DockPanel>
+   <UniformGrid Name="Tiles" Rows="3" Columns="4" Margin="-2,0,-2,10"/>
+   <Border Style="{StaticResource panel}" Padding="18,14"><StackPanel>
+    <DockPanel><StackPanel Name="Ranges" Orientation="Horizontal" DockPanel.Dock="Right"/><TextBlock Name="Metric" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+    <TextBlock Name="Stats" Margin="0,5,0,10" Foreground="#C5D8E9"/>
+    <Border CornerRadius="7" Background="#09131F" Padding="7,5">
+     <Viewbox><Canvas Name="Detail" Width="916" Height="190" Background="Transparent" ClipToBounds="True"/></Viewbox>
+    </Border>
+    <DockPanel Margin="0,9,0,0"><TextBlock DockPanel.Dock="Right" Text="Gaps show missing readings" Foreground="#AEC4DA"/><TextBlock Name="Hover" Foreground="#D1E6FA" Text="Move across the trace to inspect a reading."/></DockPanel>
+   </StackPanel></Border>
+  </StackPanel>
+ </ScrollViewer>
+</DockPanel></Window>
