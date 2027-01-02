@@ -1,6 +1,6 @@
 # Deck Sensor History
 
-Press a live Stream Deck sensor to open its local Windows chart. The plugin includes its own sensor reader and tray viewer. No separate dashboard download is needed.
+Version 0.2.0 preview. Press a live Stream Deck sensor to open its local Windows chart. The plugin includes its own sensor reader and tray viewer. No separate dashboard download is needed.
 
 [Download the plugin preview](../../releases) · [Sensor support](#sensor-support)
 
@@ -12,7 +12,7 @@ Press a live Stream Deck sensor to open its local Windows chart. The plugin incl
 2. Download the **.streamDeckPlugin** asset from Releases and open it with Stream Deck. The plugin is distributed directly on GitHub.
 3. Find **Deck Sensor History** in the actions list. Drag a reading to an empty key. Let the viewer collect a few samples, then press the key to open its chart. Your existing pages are left alone.
 
-Twelve actions are available. If a key shows **N/A**, check **Sensor sources** in the viewer. **OFFLINE** indicates a missing or stale feed. Pressing the key can reopen the viewer. The app starts in the tray with the plugin and may stay open after Stream Deck closes. Exit it from the tray before uninstalling or updating the plugin.
+Twelve actions are available. If a key shows **N/A**, check **Sensor sources** in the viewer. **DELAYED** marks a reading older than six seconds. **OFFLINE** replaces the number when no valid frame has arrived for over twelve seconds or when the timestamp is too far ahead of the system clock. Pressing the key can reopen the viewer. The app starts in the tray with the plugin and may stay open after Stream Deck closes. Exit it from the tray before uninstalling or updating the plugin.
 
 The plugin uses the Stream Deck application's loopback WebSocket and reads only its own numeric snapshot in `%LOCALAPPDATA%\DeckSensorHistory\live.csv`. The keys only open sensor graphs. No keyboard macros, clipboard actions, app launch buttons or hardware adjustments are included.
 
@@ -34,11 +34,11 @@ Select a tile and a time range. **Previous session** shows ten minutes ending at
 
 Samples are taken every three seconds. A disk flush is requested every twelve seconds. Power loss may cost recent samples. Daily CSV files stay in `%LOCALAPPDATA%\DeckSensorHistory\history`. The app retains the current UTC date and the previous 27. Copy a log elsewhere before it expires if you need it for troubleshooting. Charts use local time. No analytics, cloud upload, window titles, game names or hardware serial numbers are recorded.
 
-**To tray** keeps logging. Close the window or choose **Exit** from the tray to stop. Exit before updating. To remove local data, close the app and remove its own folder under LocalAppData.
+**To tray** keeps logging. When hidden or minimized, the viewer releases its chart cache and pauses graph updates. The three-second readings and key feed continue. Restore the viewer or press a sensor key to reload the chart from disk. Close the window or choose **Exit** from the tray to stop. Exit before updating. To remove local data, close the app and remove its own folder under LocalAppData.
 
 ## Build and verification
 
-Run `.\Build.ps1` from Windows PowerShell with .NET Framework 4.8 and the 64-bit framework compiler available. It generates icons, builds the executable and runs offline checks for sensor mapping, 28-day retention, incomplete log records and history across sessions. All 12 key routes, rendering, stale data and argument filtering are tested. The bundled viewer was also checked with a simulated Stream Deck host. No physical key press was tested for this release.
+Run `.\Build.ps1` from Windows PowerShell with .NET Framework 4.8 and the 64-bit framework compiler available. It generates icons, builds the executable and runs offline checks for sensor mapping, 28-day retention, incomplete log records and history across sessions. Offline checks cover all 12 key routes, chart retirement and restoration, image rendering, clock changes, delayed and stale feeds, and argument filtering. No physical key press was tested for this release.
 
 To package the generated folder shown by the build, use the [Elgato CLI](https://docs.elgato.com/streamdeck/cli/commands/pack/) with `streamdeck pack <folder.sdPlugin>`. The preview passed CLI packaging checks.
 

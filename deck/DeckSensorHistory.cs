@@ -14,6 +14,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
+[assembly: System.Reflection.AssemblyVersion("0.2.0.0")]
+
 internal static class DeckSensorHistory {
     const string Prefix="org.airflowcommunity.monitor.";
     static readonly string Feed=Path.Combine(
@@ -27,23 +29,35 @@ internal static class DeckSensorHistory {
     static readonly List<int[]> history=new List<int[]>();
     static Dictionary<string,int> active=new Dictionary<string,int>();
     static DateTime lastWrite=DateTime.MinValue;
-    internal static bool stale=true,dirty=true;
+    internal static bool stale=true,dirty=true,delayed;
     static readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=1024*1024};
     static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
     static string Key(int i){return Prefix+"sensor"+i.ToString(Inv);}
     static int[] Missing(){int[] r=new int[12];for(int i=0;i<12;i++)r[i]=-1;return r;}
     static void Push(int[] row){history.Add(row);if(history.Count>Window)history.RemoveAt(0);dirty=true;}
-    internal static void ReadFrame(string file){
-
+    static void CheckAge(DateTime now){
+        if(stale)return;
+        double age=(now-lastWrite).TotalSeconds;
+        if(age>12||age< -2){
+            stale=true;delayed=false;
+            Push(Missing());
+        }else if(delayed!=(age>6)){
+            delayed=age>6;dirty=true;
+        }
+    }
+    internal static void ReadFrame(string file,DateTime now){
         try{
             DateTime stamp=File.GetLastWriteTimeUtc(file);
-            double age=(DateTime.UtcNow-stamp).TotalSeconds;
-            if(age>12 || age< -2)throw new IOException();
+            double age=(now-stamp).TotalSeconds;
+            if(age>12||age< -2||(!stale&&stamp<lastWrite))return;
             if(lastWrite==stamp&&!stale)return;
             string line;
             using(var f=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
                 if(f.Length>8192)throw new IOException();
-                using(var sr=new StreamReader(f,Encoding.UTF8,true))line=sr.ReadLine();
+                using(var sr=new StreamReader(f,Encoding.UTF8,true)){
+                    line=sr.ReadLine();
+                    if(sr.ReadLine()!=null)throw new IOException();
+                }
             }
             if(line==null)throw new IOException();
             string[] a=line.Split(',');
@@ -54,11 +68,10 @@ internal static class DeckSensorHistory {
                 if(!int.TryParse(a[i],NumberStyles.Integer,Inv,out n)||n< -1||n>100000)throw new IOException();
                 row[i]=n;
             }
-            if(lastWrite!=DateTime.MinValue&&(stamp-lastWrite).TotalSeconds>9)Push(Missing());
+            if(!stale&&(stamp-lastWrite).TotalSeconds>9)Push(Missing());
             Push(row);lastWrite=stamp;stale=false;
-        }catch(Exception){
-            if(!stale&&(DateTime.UtcNow-lastWrite).TotalSeconds>12){stale=true;Push(Missing());}
-        }
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+        finally{CheckAge(now);}
     }
     static string Field(Dictionary<string,object> msg,string k){object o;return msg.TryGetValue(k,out o)?o as string:null;}
     static Color Tone(int i){return i<4?Color.FromArgb(28,190,146):i<8?Color.FromArgb(56,139,255):i<11?Color.FromArgb(182,105,244):Color.FromArgb(37,194,163);}
@@ -100,6 +113,7 @@ internal static class DeckSensorHistory {
             Text(g,labels[index],20,27,dim?Color.FromArgb(135,144,155):Color.FromArgb(211,216,221));
             Text(g,dim?"—":current.ToString(Inv)+units[index],34,78,dim?Color.FromArgb(160,168,178):Color.White);
             if(dim)Text(g,stale?"OFFLINE":"N/A",17,119,Color.FromArgb(146,154,163));
+            else if(delayed)Text(g,"DELAYED",17,119,Color.FromArgb(255,215,140));
             using(var buf=new MemoryStream()){bmp.Save(buf,ImageFormat.Png);return buf.ToArray();}
         }
     }
@@ -125,7 +139,8 @@ internal static class DeckSensorHistory {
             int pendingIndex=-1;
             string pendingContext=null;
             int delay=1200;
-            DateTime next=DateTime.MinValue;
+            var clock=Stopwatch.StartNew();
+            long next=0;
             while(socket.State==WebSocketState.Open){
                 if(receive==null)receive=socket.ReceiveAsync(new ArraySegment<byte>(buffer),CancellationToken.None);
                 if(pendingIndex>=0&&sinceLaunch.ElapsedMilliseconds>=delay){
@@ -138,9 +153,9 @@ internal static class DeckSensorHistory {
                     }
                     pendingIndex=-1;
                 }
-                if(DateTime.UtcNow>=next){
-                    next=DateTime.UtcNow.AddMilliseconds(450);
-                    ReadFrame(Feed);
+                if(clock.ElapsedMilliseconds>=next){
+                    next=clock.ElapsedMilliseconds+450;
+                    ReadFrame(Feed,DateTime.UtcNow);
                     if(dirty&&active.Count>0){
                         var frames=new Dictionary<int,string>();
                         foreach(var kv in active){

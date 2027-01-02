@@ -49,10 +49,37 @@ partial class App {
     for(int i=0;i<12;i++){if(subscriptions[i]!=null)subscriptions[i].Unregister(null);if(signals[i]!=null)signals[i].Dispose();}
     Logs.Close();
  }
- void ShowGraph(int n){metric=n;ShowWindow();RefreshPanel(true);}
+ Logs.ChartCache chart=new Logs.ChartCache();
+ bool suspended;
+ bool VisiblePanel(){return w.IsVisible&&w.WindowState!=WindowState.Minimized;}
+ void ReleaseHistory(){
+    serial++;
+    chart=new Logs.ChartCache();
+    shown=new Point[0];
+    Get<Canvas>("Detail").Children.Clear();
+    foreach(var mini in minis)mini.Children.Clear();
+ }
+ void PanelVisibility(bool visible){
+    if(!visible){
+        if(!suspended)ReleaseHistory();
+        suspended=true;
+    }else if(suspended){
+        suspended=false;
+        if(sampleAt!=default(DateTime))DisplaySample(true);
+    }
+ }
+ void ShowGraph(int n){
+    metric=n;
+    bool refresh=!suspended;
+    if(loaded)ShowWindow();else PanelVisibility(true);
+    // Restoring the viewer already refreshed the selected metric.
+    if(refresh)RefreshPanel(true);
+ }
  [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
- void SetupPanel(){
-   previousEnd=Logs.PreviousEnd();
+ void SetupPanel(bool check){
+   if(!check)previousEnd=Logs.PreviousEnd();
+   w.IsVisibleChanged+=delegate{if(loaded)PanelVisibility(VisiblePanel());};
+   w.StateChanged+=delegate{if(loaded)PanelVisibility(VisiblePanel());};
 
    Wire("OpenFolder",delegate{Directory.CreateDirectory(HistoryDir);Process.Start("explorer.exe","\""+HistoryDir+"\"");});
    var grid=Get<Panel>("Tiles");
@@ -88,6 +115,27 @@ partial class App {
    c.MouseMove+=(s,e)=>InspectAt((e.GetPosition(c).X-52)/847);
    c.MouseLeave+=delegate{var old=c.Children.OfType<Line>().FirstOrDefault(z=>z.Tag as string=="cursor");if(old!=null)c.Children.Remove(old);Txt("Hover").Text="Move across the trace to inspect a reading.";};
  }
+ void CheckDisplay(){
+   RefreshPanel(true);
+   var path=minis[0].Children[0];
+   RefreshPanel(false);
+   if(minis[0].Children[0]!=path)throw new Exception("Mini trace reuse");
+   recent.Clear();RefreshPanel(false);
+   if(minis[0].Children.Count!=0)throw new Exception("Stale mini trace");
+   recent.Add(valuesNow);
+   var oldChart=chart;
+   shown=new[]{new Point(1,42)};
+   int oldRequest=serial;
+   PanelVisibility(false);
+   if(!suspended||oldChart==chart||serial==oldRequest||shown.Length!=0||Get<Canvas>("Detail").Children.Count!=0)
+       throw new Exception("Chart retirement");
+   // Hidden startup can precede the first sample. The initial key press
+   // must restore the latest values without waiting for another timer tick.
+   sampleAt=DateTime.UtcNow;
+   PanelVisibility(true);
+   if(suspended||serial!=oldRequest+2||minis[0].Children.Count!=3)
+       throw new Exception("First tray restore");
+ }
  void InspectAt(double x){
    if(shown.Length==0)return;
    var c=Get<Canvas>("Detail");var prior=c.Children.OfType<Line>().FirstOrDefault(z=>z.Tag as string=="cursor");
@@ -110,9 +158,15 @@ partial class App {
      }
      if(run)a.LineTo(new Point(end.X,bottom),true,false);
    }
-   if(valid==0)return;
+   if(valid==0){if(tiny)c.Children.Clear();return;}
    ends.Children.Add(new EllipseGeometry(end,tiny?2:3,tiny?2:3));
    line.Freeze();area.Freeze();ends.Freeze();
+   if(tiny&&c.Children.Count==3){
+      ((System.Windows.Shapes.Path)c.Children[0]).Data=area;
+      ((System.Windows.Shapes.Path)c.Children[1]).Data=line;
+      ((System.Windows.Shapes.Path)c.Children[2]).Data=ends;
+      return;
+   }
    var color=Ink(tone);
    var fill=new LinearGradientBrush(color.Color,Color.FromArgb(0,color.Color.R,color.Color.G,color.Color.B),90){Opacity=tiny?.46:.26};
    c.Children.Add(new System.Windows.Shapes.Path{Data=area,Fill=fill});
@@ -120,26 +174,33 @@ partial class App {
    c.Children.Add(new System.Windows.Shapes.Path{Data=ends,Fill=color});
  }
  async void RefreshPanel(bool selection){
-   int id=++serial,index=metric,window=Ranges[span];
+   if(loaded&&!VisiblePanel())return;
+   int index=metric,window=Ranges[span];
    for(int i=0;i<Count;i++){
-     var brush=Tone(i);levels[i].Text=Val(valuesNow[i],Units[i]);sensors[i].BorderBrush=Ink(i==index?brush:"#596888A7");
-     var surface=new LinearGradientBrush(Ink(i==index?"#CC25516A":"#8A243B50").Color,Ink("#DC091522").Color,75);
-     surface.GradientStops.Add(new GradientStop(Ink(i==index?"#C4123547":"#A4102031").Color,.54));surface.Freeze();
-     sensors[i].Background=surface;
-     var c=minis[i];c.Children.Clear();
+     var brush=Tone(i);levels[i].Text=Val(valuesNow[i],Units[i]);
+     if(selection){
+        sensors[i].BorderBrush=Ink(i==index?brush:"#596888A7");
+        var surface=new LinearGradientBrush(Ink(i==index?"#CC25516A":"#8A243B50").Color,Ink("#DC091522").Color,75);
+        surface.GradientStops.Add(new GradientStop(Ink(i==index?"#C4123547":"#A4102031").Color,.54));surface.Freeze();
+        sensors[i].Background=surface;
+     }
+     var c=minis[i];
      var points=recent.Select((v,k)=>new Point(1-(recent.Count-1-k)/59.0,v[i])).ToArray();
      double limit=Math.Max(1,points.Length==0?1:points.Max(p=>p.Y)*1.12);
      if(Units[i]=="%")limit=100;
      Trace(c,points,4,77,200,25,limit,brush,true);
    }
-   for(int i=0;i<Ranges.Length;i++)Mark(periods[i],i==span);
+   if(selection)for(int i=0;i<Ranges.Length;i++)Mark(periods[i],i==span);
    bool previous=span==5&&previousEnd.HasValue;
    Txt("Metric").Text=previous?Names[index]:Names[index]+"   /   "+Val(valuesNow[index],Units[index]);
    var plot=Get<Canvas>("Detail");
    if(selection){plot.Children.Clear();shown=new Point[0];Txt("Stats").Text="Reading local history…";Txt("Hover").Text="Move across the trace to inspect a reading.";}
+   if(!selection&&shown.Length>0&&previous)return;
+   int id=++serial;
    var now=previous?previousEnd.Value:DateTime.UtcNow;
+   var reader=chart;
    Point[] pointsRead;
-   try{pointsRead=loaded?await Task.Run(()=>Logs.Series(index,window,847,now)):new Point[0];}
+   try{pointsRead=loaded?await Task.Run(()=>reader.Series(index,window,847,now)):new Point[0];}
    catch{if(id==serial)Txt("Stats").Text="Could not read the log. Check Open logs.";return;}
    if(id!=serial)return;
    shown=pointsRead;chartEnd=now;

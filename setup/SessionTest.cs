@@ -17,9 +17,14 @@ static class App {
             var end=Logs.PreviousEnd();
             if(end!=when)throw new Exception("Did not recover last complete record");
             Logs.Append(new int[12]);Logs.Close();
-            var points=Logs.Series(1,10,500,end);
+            var chart=new Logs.ChartCache();
+            var points=chart.Series(1,10,500,end);
             if(points.Length!=2||points[0].Y!=45||points.Last().Y!=58||points.Last().X!=1)throw new Exception("Graph did not end at previous reading");
-            Console.WriteLine("PASS empty history, torn tail, fixed past window and live session separation");
+            var restored=new Logs.ChartCache();
+            File.WriteAllText(file,File.ReadAllText(file).Replace(",27,58,",",27,70,"));
+            if(chart.Series(1,10,500,end).Last().Y!=58||restored.Series(1,10,500,end).Last().Y!=70)
+                throw new Exception("A retired reader must not repopulate the new cache");
+            Console.WriteLine("PASS empty history, torn tail, fixed past window, separate chart caches and live session separation");
             return 0;
         }finally{
             Logs.Close();

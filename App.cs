@@ -13,7 +13,7 @@ using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 [assembly: AssemblyTitle("Deck Sensor History")]
 [assembly: AssemblyCompany("CyberDad")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
 
 partial class App {
     const string Product="DeckSensorHistory";
@@ -41,6 +41,12 @@ partial class App {
         if(w.WindowState==WindowState.Minimized)w.WindowState=WindowState.Normal;
         w.Activate();
     }
+    string sampleInfo;
+    void DisplaySample(bool selection){
+        Txt("Pulse").Text="Sample  "+sampleAt.ToLocalTime().ToString("HH:mm:ss")+"     /     "+sampleInfo;
+        Txt("SourceInfo").Text=valuesNow.Count(x=>x>=0)+" of 12 reporting    /    A dash means unavailable";
+        RefreshPanel(selection);
+    }
     void Tick(){
         valuesNow=Sensors.TileValues();
         OptionalSensors.AddAvailable(valuesNow);
@@ -48,9 +54,11 @@ partial class App {
         if((now-sampleAt).TotalSeconds>7)recent.Clear();
         recent.Add(valuesNow);
         if(recent.Count>60)recent.RemoveAt(0);
+        bool first=sampleAt==default(DateTime);
         sampleAt=now;
         Logs.Append(valuesNow);
         string info=Logs.Status=="History saved locally"?Logs.LastFlush:Logs.Status;
+        if(chart.ReadError)info+="   /   Some history is unavailable";
         if(LogRetention.Deferred)info+="   /   Cleanup pending";
         try{
             Directory.CreateDirectory(DataFolder);
@@ -58,11 +66,10 @@ partial class App {
             File.WriteAllText(feed+".tmp",String.Join(",",valuesNow.Select(x=>x.ToString(CultureInfo.InvariantCulture))),Encoding.ASCII);
             if(File.Exists(feed))File.Replace(feed+".tmp",feed,null);else File.Move(feed+".tmp",feed);
         }catch(IOException){info+="   /   Feed busy";}catch(UnauthorizedAccessException){info+="   /   Feed unavailable";}
-        Txt("Pulse").Text="Sample  "+now.ToLocalTime().ToString("HH:mm:ss")+"     /     "+info;
-        Txt("SourceInfo").Text=valuesNow.Count(x=>x>=0)+" of 12 reporting    /    A dash means unavailable";
-        if(w.IsVisible&&w.WindowState!=WindowState.Minimized)RefreshPanel(false);
+        sampleInfo=info;
+        if(VisiblePanel())DisplaySample(first);
     }
-    void Setup(){
+    void Setup(bool check){
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
             w=(Window)XamlReader.Load(stream);
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Icon.ico")){
@@ -70,7 +77,7 @@ partial class App {
             w.Icon=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
             Get<Image>("Logo").Source=w.Icon;
         }
-        SetupPanel();
+        SetupPanel(check);
 
         Wire("Sources",delegate{
             MessageBox.Show(w,"Windows supplies CPU and memory usage. Power and clock counters depend on your PC. Supported NVIDIA drivers supply GPU metrics for the first adapter.\n\nFor CPU temperature and additional sensors, optionally run Libre Hardware Monitor with its local WMI provider. Only recognized sensor names are shown. Some machines have no DIMM temperature or fan sensor. A dash means no valid reading.\n\nFiles stay local for 28 UTC dates. Previous session shows the final 10 minutes before this launch. It becomes available after a restart with saved data.\n\nTo tray keeps recording. Close the window to stop.",Title+"  /  Sensor sources");
@@ -80,24 +87,35 @@ partial class App {
     void Run(bool hidden){
         loaded=true;InitSignals();
         var menu=new Forms.ContextMenuStrip();
-        menu.Items.Add("Show "+Title,null,delegate{ShowWindow();RefreshPanel(true);});
+        menu.Items.Add("Show "+Title,null,delegate{ShowWindow();});
         menu.Items.Add("Exit",null,delegate{w.Close();});
         tray=new Forms.NotifyIcon{Text=Title,Icon=icon,ContextMenuStrip=menu,Visible=true};
-        tray.MouseClick+=(s,e)=>{if(e.Button==Forms.MouseButtons.Left){ShowWindow();RefreshPanel(true);}};
+        tray.MouseClick+=(s,e)=>{if(e.Button==Forms.MouseButtons.Left){ShowWindow();}};
         w.Closed+=delegate{
             loaded=false;timer.Stop();tray.Visible=false;tray.Dispose();menu.Dispose();
             EndPanel();Sensors.Close();icon.Dispose();
         };
         if(hidden){w.Opacity=0;w.ShowInTaskbar=false;w.ShowActivated=false;}
-        w.Loaded+=delegate{if(hidden)w.Hide();Tick();timer.Tick+=delegate{Tick();};timer.Start();};
+        w.Loaded+=delegate{
+            if(sampleAt!=default(DateTime))return;
+            if(hidden)w.Hide();
+            Tick();timer.Tick+=delegate{Tick();};timer.Start();
+        };
         Application.Current.Run(w);
     }
     void Check(){
         OptionalSensors.Test();
 
         if(!String.Equals(HistoryDir,Path.Combine(DataFolder,"history")))throw new Exception("Path");
+        valuesNow=Enumerable.Repeat(42,Count).ToArray();
         recent.Add(valuesNow);
-        for(int i=0;i<Count;i++){metric=i;RefreshPanel(true);}
+        CheckDisplay();
+        for(int i=0;i<Count;i++){
+            PanelVisibility(false);
+            ShowGraph(i);
+            if(metric!=i||!Txt("Metric").Text.StartsWith(Names[i])||minis[i].Children.Count!=3)
+                throw new Exception("Key restore");
+        }
         var pane=(DockPanel)w.Content;
         pane.Background=w.Background;
         for(int i=0;i<1;i++){
@@ -132,7 +150,7 @@ partial class App {
             try{
                 new Application();
                 var app=new App{metric=target};
-                app.Setup();
+                app.Setup(check);
                 if(check)app.Check();else app.Run(hidden);
                 return 0;
             }catch(Exception e){

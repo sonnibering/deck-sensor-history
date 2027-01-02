@@ -22,9 +22,8 @@ internal static class Logs {
     static Timer sync;
     static bool dirty;
     static volatile string status="Waiting for readings";
-    static volatile bool readError;
     public static volatile string LastFlush="First save pending";
-    public static string Status {get{return readError?"Some history is unavailable":status;}}
+    public static string Status {get{return status;}}
 
     static void WriteLine(string line){
         byte[] bytes=Encoding.ASCII.GetBytes(line+"\r\n");
@@ -158,7 +157,6 @@ internal static class Logs {
             return lo;
         }
     }
-    static readonly Dictionary<long,Day> Cache=new Dictionary<long,Day>();
 
     // Keep a bucket's first, last, highest and lowest readings in time order.
     // Carry the latest break with every candidate so decimation cannot bridge a gap.
@@ -254,29 +252,35 @@ internal static class Logs {
         }
         return null;
     }
-    public static Point[] Series(int index,int minutes,int width,DateTime? until=null){
-        if(index<0 || index>=Channels)throw new ArgumentOutOfRangeException("index");
-        minutes=Math.Min(7*24*60,Math.Max(1,minutes));
-        width=Math.Max(1,Math.Min(8192,width));
-        lock(Cache){
-            long end=until.HasValue?(until.Value.Ticks-Epoch.Ticks)/TimeSpan.TicksPerMillisecond:Now(),start=end-60000L*minutes,today=end/DayMs;
-            var chart=new Chart(start,end,width);
-            foreach(long d in new List<long>(Cache.Keys))if(d<today-7 || d>today)Cache.Remove(d);
-            bool error=false;
-            for(long d=start/DayMs;d<=today;d++){
-                Day day;
-                if(!Cache.TryGetValue(d,out day))Cache.Add(d,day=new Day());
-                try{day.Update(d);}
-                catch(IOException){error=true;}
-                catch(UnauthorizedAccessException){error=true;}
-                for(int i=day.First(start);i<day.Rows.Count;i++){
-                    var row=day.Rows[i];
-                    if(row.At>end)break;
-                    chart.Add(row.At,row.Values[index]);
+    // One instance per visible chart session. A pending read retains only
+    // its original days and cannot repopulate the restored viewer's cache.
+    internal sealed class ChartCache {
+        internal volatile bool ReadError;
+        readonly Dictionary<long,Day> days=new Dictionary<long,Day>();
+        internal Point[] Series(int index,int minutes,int width,DateTime? until=null){
+            if(index<0 || index>=Channels)throw new ArgumentOutOfRangeException("index");
+            minutes=Math.Min(7*24*60,Math.Max(1,minutes));
+            width=Math.Max(1,Math.Min(8192,width));
+            lock(days){
+                long end=until.HasValue?(until.Value.Ticks-Epoch.Ticks)/TimeSpan.TicksPerMillisecond:Now(),start=end-60000L*minutes,today=end/DayMs;
+                var chart=new Chart(start,end,width);
+                foreach(long d in new List<long>(days.Keys))if(d<today-7 || d>today)days.Remove(d);
+                bool error=false;
+                for(long d=start/DayMs;d<=today;d++){
+                    Day day;
+                    if(!days.TryGetValue(d,out day))days.Add(d,day=new Day());
+                    try{day.Update(d);}
+                    catch(IOException){error=true;}
+                    catch(UnauthorizedAccessException){error=true;}
+                    for(int i=day.First(start);i<day.Rows.Count;i++){
+                        var row=day.Rows[i];
+                        if(row.At>end)break;
+                        chart.Add(row.At,row.Values[index]);
+                    }
                 }
+                ReadError=error;
+                return chart.Finish();
             }
-            readError=error;
-            return chart.Finish();
         }
     }
 }
